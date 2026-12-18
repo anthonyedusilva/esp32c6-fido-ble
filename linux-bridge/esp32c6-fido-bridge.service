@@ -1,0 +1,15 @@
+[Unit]
+Description=ESP32-C6 FIDO2 BLE to UHID Bridge
+After=bluetooth.target
+Wants=bluetooth.service
+
+[Service]
+Type=simple
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONPATH=/home/anthonyedu/.local/lib/python3.10/site-packages
+ExecStart=/usr/bin/python3 /home/anthonyedu/.gemini/antigravity/scratch/esp32c6-fido-ble/linux-bridge/fido2_ble_uhid.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
