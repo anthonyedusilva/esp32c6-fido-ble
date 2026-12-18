@@ -71,7 +71,6 @@ static void sendFidoResponse(uint8_t cmd, const uint8_t* data, size_t len) {
 
     pStatusChar->setValue(pkt.data(), pkt.size());
     pStatusChar->notify();
-    delay(8);
 
     // Continuation packets
     uint8_t seq = 0;
@@ -85,7 +84,7 @@ static void sendFidoResponse(uint8_t cmd, const uint8_t* data, size_t len) {
 
         pStatusChar->setValue(pkt.data(), pkt.size());
         pStatusChar->notify();
-        delay(8);
+        delay(2);
     }
 }
 
@@ -145,9 +144,11 @@ static bool waitForUserPresence(uint32_t timeoutMs) {
 class ServerCallbacks : public NimBLEServerCallbacks {
     void onConnect(NimBLEServer* s, NimBLEConnInfo& connInfo) override {
         deviceConnected = true;
+        // Request fast BLE connection interval (15ms - 30ms) for snappy FIDO2 responses
+        s->updateConnParams(connInfo.getConnHandle(), 12, 24, 0, 200);
         Serial.printf("[BLE] Conectado: %s\n", connInfo.getAddress().toString().c_str());
         setLed(true, 0, 0, 30);
-        delay(100);
+        delay(60);
         setLed(false);
     }
 
@@ -277,6 +278,8 @@ void setup() {
     pAdv->addServiceUUID(NimBLEUUID((uint16_t)0xFFFD));
     pAdv->setServiceData(NimBLEUUID((uint16_t)0xFFFD), std::string("\x80", 1));
     pAdv->setName("ESP32C6-FIDO2");
+    pAdv->setMinInterval(32); // 20ms fast advertising
+    pAdv->setMaxInterval(64); // 40ms
     pAdv->enableScanResponse(true);
     pAdv->start();
 
@@ -302,7 +305,6 @@ void loop() {
         if (cmd == FIDO_CMD_PING) {
             sendFidoResponse(FIDO_CMD_PING, payload.data(), payload.size());
         } else if (cmd == FIDO_CMD_MSG) {
-            sendKeepalive(KEEPALIVE_PROCESSING);
             std::vector<uint8_t> rsp = Ctap2::handleMessage(payload);
             sendFidoResponse(FIDO_CMD_MSG, rsp.data(), rsp.size());
         } else {

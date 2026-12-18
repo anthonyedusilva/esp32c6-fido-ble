@@ -156,14 +156,13 @@ class FidoBleBridge:
             print(f"[HID -> BLE] cmd=0x{cmd:02X} len={len(payload)}{sub} mtu={self.client.mtu_size}")
             first = min(len(payload), mtu - 3)
             pkt = struct.pack(">BH", cmd, len(payload)) + payload[:first]
-            await self.client.write_gatt_char(FIDO_CTRL_PT_UUID, pkt, response=True)
+            await self.client.write_gatt_char(FIDO_CTRL_PT_UUID, pkt, response=False)
             offset = first
             seq = 0
             while offset < len(payload):
-                await asyncio.sleep(0.002)
                 chunk = min(len(payload) - offset, mtu - 1)
                 pkt = bytes([seq & 0x7F]) + payload[offset:offset + chunk]
-                await self.client.write_gatt_char(FIDO_CTRL_PT_UUID, pkt, response=True)
+                await self.client.write_gatt_char(FIDO_CTRL_PT_UUID, pkt, response=False)
                 offset += chunk
                 seq += 1
 
@@ -223,19 +222,13 @@ async def run_once():
     print("Procurando dispositivo BLE 'ESP32C6-FIDO2'...")
     device = await BleakScanner.find_device_by_filter(
         lambda d, ad: (d.name and "ESP32C6-FIDO2" in d.name) or FIDO_SVC_UUID in (ad.service_uuids or []),
-        timeout=10.0
+        timeout=5.0
     )
     if not device:
         return
 
     print(f"Conectando a {device.name} ({device.address})...")
-    async with BleakClient(device, timeout=20.0) as client:
-        try:
-            await client.pair()
-            print("Pareamento BLE OK!")
-        except Exception as e:
-            print(f"Aviso pair(): {e}")
-
+    async with BleakClient(device, timeout=15.0) as client:
         uhid_fd = os.open("/dev/uhid", os.O_RDWR)
         create_uhid_device(uhid_fd)
         print("Dispositivo virtual FIDO2 HID criado em /dev/uhid!")
@@ -284,7 +277,7 @@ async def main():
             await run_once()
         except Exception as e:
             print(f"Conexao BLE encerrada/erro: {e}")
-        await asyncio.sleep(3)
+        await asyncio.sleep(1)
 
 
 if __name__ == "__main__":
