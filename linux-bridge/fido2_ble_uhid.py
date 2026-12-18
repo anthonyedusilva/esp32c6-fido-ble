@@ -156,13 +156,14 @@ class FidoBleBridge:
             print(f"[HID -> BLE] cmd=0x{cmd:02X} len={len(payload)}{sub} mtu={self.client.mtu_size}")
             first = min(len(payload), mtu - 3)
             pkt = struct.pack(">BH", cmd, len(payload)) + payload[:first]
-            await self.client.write_gatt_char(FIDO_CTRL_PT_UUID, pkt, response=False)
+            await self.client.write_gatt_char(FIDO_CTRL_PT_UUID, pkt, response=True)
             offset = first
             seq = 0
             while offset < len(payload):
+                await asyncio.sleep(0.002)
                 chunk = min(len(payload) - offset, mtu - 1)
                 pkt = bytes([seq & 0x7F]) + payload[offset:offset + chunk]
-                await self.client.write_gatt_char(FIDO_CTRL_PT_UUID, pkt, response=False)
+                await self.client.write_gatt_char(FIDO_CTRL_PT_UUID, pkt, response=True)
                 offset += chunk
                 seq += 1
 

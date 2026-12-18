@@ -144,8 +144,6 @@ static bool waitForUserPresence(uint32_t timeoutMs) {
 class ServerCallbacks : public NimBLEServerCallbacks {
     void onConnect(NimBLEServer* s, NimBLEConnInfo& connInfo) override {
         deviceConnected = true;
-        // Request fast BLE connection interval (15ms - 30ms) for snappy FIDO2 responses
-        s->updateConnParams(connInfo.getConnHandle(), 12, 24, 0, 200);
         Serial.printf("[BLE] Conectado: %s\n", connInfo.getAddress().toString().c_str());
         setLed(true, 0, 0, 30);
         delay(60);
