@@ -39,6 +39,7 @@ static bool rxInProgress = false;
 
 // Pending command for main loop
 static SemaphoreHandle_t msgMutex = nullptr;
+static SemaphoreHandle_t cmdSem = nullptr;
 static volatile bool hasPendingCmd = false;
 static uint8_t pendingCmd = 0;
 static std::vector<uint8_t> pendingPayload;
@@ -197,6 +198,7 @@ class ControlPointCallbacks : public NimBLECharacteristicCallbacks {
                     pendingCmd = rxCmd;
                     pendingPayload = rxBuf;
                     hasPendingCmd = true;
+                    if (cmdSem) xSemaphoreGive(cmdSem);
                 }
                 xSemaphoreGive(msgMutex);
             }
@@ -213,6 +215,9 @@ class RevBitCallbacks : public NimBLECharacteristicCallbacks {
 };
 
 void setup() {
+    // Reduce CPU from 160MHz to 80MHz to cut heat and battery draw in half
+    setCpuFrequencyMhz(80);
+
     Serial.begin(115200);
     delay(400);
     Serial.println("\n=== ESP32-C6 Super Mini FIDO2 BLE ===");
@@ -220,10 +225,12 @@ void setup() {
     pinMode(PIN_BTN, INPUT_PULLUP);
     setLed(false);
     msgMutex = xSemaphoreCreateMutex();
+    cmdSem = xSemaphoreCreateBinary();
 
     Ctap2::init(waitForUserPresence);
 
     NimBLEDevice::init("ESP32C6-FIDO2");
+    NimBLEDevice::setPower(ESP_PWR_LVL_N0); // 0 dBm (saves battery & reduces heat)
     NimBLEDevice::setMTU(517);
     // Bonding enabled, No MITM, compatible with Linux BlueZ JustWorks
     NimBLEDevice::setSecurityAuth(true, false, false);
@@ -276,8 +283,8 @@ void setup() {
     pAdv->addServiceUUID(NimBLEUUID((uint16_t)0xFFFD));
     pAdv->setServiceData(NimBLEUUID((uint16_t)0xFFFD), std::string("\x80", 1));
     pAdv->setName("ESP32C6-FIDO2");
-    pAdv->setMinInterval(32); // 20ms fast advertising
-    pAdv->setMaxInterval(64); // 40ms
+    pAdv->setMinInterval(160); // 100ms (power-saving advertising)
+    pAdv->setMaxInterval(320); // 200ms
     pAdv->enableScanResponse(true);
     pAdv->start();
 
@@ -285,6 +292,13 @@ void setup() {
 }
 
 void loop() {
+    // Sleep until a BLE command arrives (avoids busy-looping at 200Hz)
+    if (cmdSem) {
+        xSemaphoreTake(cmdSem, pdMS_TO_TICKS(250));
+    } else {
+        delay(50);
+    }
+
     bool run = false;
     uint8_t cmd = 0;
     std::vector<uint8_t> payload;
@@ -310,6 +324,4 @@ void loop() {
             sendFidoResponse(FIDO_CMD_ERROR, &err, 1);
         }
     }
-
-    delay(5);
 }
